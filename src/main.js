@@ -525,6 +525,20 @@ function printFile() {
   }
   return printPDF({ art, mmW, mmH, cuts, folds, title: `${b.name} - ${PRODUCT_NAMES[P]}` });
 }
+// 3D model: the exact pack, shape and artwork in one .glb file (opens in Blender, Sketchfab, websites)
+$('#dl-glb').addEventListener('click', async () => {
+  const built = studio.product; if (!built) return;
+  const btn = $('#dl-glb'), old = btn.textContent; btn.textContent = 'Preparing…'; btn.disabled = true;
+  try {
+    const { GLTFExporter } = await import('three/examples/jsm/exporters/GLTFExporter.js');
+    const root = built.group.clone(true); root.position.set(0, 0, 0);
+    root.traverse((o) => { if (o.isMesh && o.material?.side === 2) o.visible = true; });
+    const glb = await new GLTFExporter().parseAsync(root, { binary: true, onlyVisible: true, maxTextureSize: 4096 });
+    download(new Blob([glb], { type: 'model/gltf-binary' }), `${slug()}-${state.product}.glb`);
+    toast('3D model downloaded (.glb)');
+  } catch (e) { console.error(e); toast('Couldn\u2019t export the 3D model. Try again.'); }
+  finally { btn.textContent = old; btn.disabled = false; }
+});
 $('#dl-pdf').addEventListener('click', () => { download(printFile(), `${slug()}-${state.product}-print.pdf`); toast('Print-ready PDF downloaded'); });
 $('#dl-png').addEventListener('click', async () => { const [w, h] = size(); download(await studio.snapshot(w, h), `${slug()}-${state.product}.png`); });
 $('#dl-alpha').addEventListener('click', async () => { const [w, h] = size(); download(await studio.snapshot(w, h, { transparent: true }), `${slug()}-${state.product}-transparent.png`); });
