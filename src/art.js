@@ -857,10 +857,46 @@ export function drawLayers(g, x, y, w, h, role, b) {
 }
 
 // Wrap-around label (can, tub, jar): front in the middle, back split across the seam.
+// ---------- your own artwork ----------
+// b.own = { slots: { key: { img, fit: 'fill' | 'fit', fx, fy, same } }, dieline, pattern, bg }
+// Slot keys: wrap, front, back, left, right, top, bottom, side. A slot can say { same: 'front' }.
+export function ownSlot(b, key) {
+  const o = b.own; if (!o) return null;
+  let s = o.slots?.[key], n = 0;
+  while (s?.same && n++ < 4) s = o.slots?.[s.same];
+  if (!s?.img && key === 'side') s = o.slots?.left;
+  return s?.img ? s : null;
+}
+export function drawFit(g, img, x, y, w, h, fit = 'fill', fx = 0.5, fy = 0.5) {
+  const iw = img.width, ih = img.height, k = fit === 'fit' ? Math.min(w / iw, h / ih) : Math.max(w / iw, h / ih), dw = iw * k, dh = ih * k;
+  g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip();
+  g.drawImage(img, x + (w - dw) * fx, y + (h - dh) * fy, dw, dh);
+  g.restore();
+}
+function ownFill(g, b, key, x, y, w, h, unit) {
+  const o = b.own;
+  g.fillStyle = o.bg || b.pack || '#ffffff'; g.fillRect(x, y, w, h);
+  const sl = ownSlot(b, key);
+  if (sl) return drawFit(g, sl.img, x, y, w, h, sl.fit, sl.fx ?? 0.5, sl.fy ?? 0.5);
+  if (o.pattern) { // one pattern everywhere: same tile size on every face
+    const p = g.createPattern(o.pattern, 'repeat'), k = ((unit || Math.min(w, h)) * 0.4) / Math.max(o.pattern.width, o.pattern.height);
+    p.setTransform(new DOMMatrix().translate(x, y).scale(k, k)); g.fillStyle = p; g.fillRect(x, y, w, h);
+  }
+}
 export function paintWrap(b, aspect, W = 2048) {
   const H = Math.round(W / aspect);
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d');
+  if (b.own) {
+    ownFill(g, b, 'wrap', 0, 0, W, H, H);
+    const panelW = W / 2, bw = { ...b, _wrapK: 0.66 };
+    drawLayers(g, panelW / 2, 0, panelW, H, 'front', bw);
+    const tmp = document.createElement('canvas'); tmp.width = panelW; tmp.height = H;
+    drawLayers(tmp.getContext('2d'), 0, 0, panelW, H, 'back', bw);
+    g.drawImage(tmp, panelW / 2, 0, panelW / 2, H, 0, 0, panelW / 2, H);
+    g.drawImage(tmp, 0, 0, panelW / 2, H, W - panelW / 2, 0, panelW / 2, H);
+    return c;
+  }
   if (b.artwork) { g.drawImage(b.artwork, 0, 0, W, H); return c; }
   const panelW = W / 2;
   const bw = { ...b, _wrapK: 0.66 };
@@ -876,6 +912,11 @@ export function paintWrap(b, aspect, W = 2048) {
 export function paintDisc(b, S = 1024) {
   const c = document.createElement('canvas'); c.width = c.height = S;
   const g = c.getContext('2d');
+  if (b.own) {
+    g.fillStyle = b.own.bg || b.pack; g.fillRect(0, 0, S, S);
+    const sl = ownSlot(b, 'top'); if (sl) drawFit(g, sl.img, 0, 0, S, S, sl.fit, sl.fx ?? 0.5, sl.fy ?? 0.5);
+    return c;
+  }
   g.fillStyle = paper(b); g.fillRect(0, 0, S, S);
   paintPattern(g, 0, 0, S, S, { ...b, style: 'classic', pattern: b.pattern && { ...b.pattern, opacity: (b.pattern.opacity ?? 0.18) * 0.7 } }, S);
   g.strokeStyle = b.accent; g.lineWidth = S * 0.012;
@@ -887,6 +928,11 @@ export function paintFace(b, role, aspect, W = 1200) {
   const H = Math.round(W / aspect);
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d');
+  if (b.own) {
+    ownFill(g, b, role === 'band' ? 'side' : role, 0, 0, W, H);
+    if (role === 'front' || role === 'back') drawLayers(g, 0, 0, W, H, role, b);
+    return c;
+  }
   if (b.artwork && role === 'front') { g.drawImage(b.artwork, 0, 0, W, H); return c; }
   paintPanel(g, 0, 0, W, H, role, b);
   grain(g, W, H);
@@ -904,6 +950,12 @@ export function paintBox(b, dims, scale = 400) {
   const L = boxLayout(dims.w, dims.h, dims.d, scale);
   const c = document.createElement('canvas'); c.width = L.width; c.height = L.height;
   const g = c.getContext('2d');
+  if (b.own) {
+    if (b.own.dieline) { g.fillStyle = b.own.bg || '#ffffff'; g.fillRect(0, 0, c.width, c.height); drawFit(g, b.own.dieline, 0, 0, c.width, c.height, 'fill'); }
+    else for (const k of ['front', 'back', 'left', 'right', 'top', 'bottom']) { const R = L[k]; ownFill(g, b, k, R.x, R.y, R.w, R.h, Math.min(dims.w, dims.h, dims.d) * scale); }
+    for (const k of ['front', 'back']) { const R = L[k]; drawLayers(g, R.x, R.y, R.w, R.h, k, b); }
+    return { canvas: c, layout: L };
+  }
   if (b.artwork) { g.drawImage(b.artwork, 0, 0, c.width, c.height); return { canvas: c, layout: L }; }
   g.fillStyle = '#c9a77c'; g.fillRect(0, 0, c.width, c.height);
   for (const [k, role] of [['front', 'front'], ['back', 'back'], ['left', 'side'], ['right', 'side'], ['top', 'top'], ['bottom', 'top']]) {

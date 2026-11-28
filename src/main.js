@@ -42,6 +42,7 @@ import { renderLogo, logoSVG, packColors, designLogos } from './logo.js';
 import { openLogoStudio, initLogoStudio } from './logostudio.js';
 import { initLanding } from './landing.js';
 import { openEditor, initEditor } from './editor.js';
+import { openOwn, initOwn } from './own.js';
 import { loadGenFonts } from './genmark.js';
 import { motifSetFor } from './motifs.js';
 import { designLocally, refineLocally, normalizePlan, audit, askAI, allowedPacks, STYLE_NAMES, diversify, detectProduct } from './design.js';
@@ -140,6 +141,8 @@ function rebuild(now = false, { commitIt = true } = {}) {
 
 // ---------- design check ----------
 function renderAudit() {
+  $('#own-chip').hidden = !state.brand.own;
+  if (state.brand.own) { $('#audit-score').textContent = 'your artwork'; $('#audit-score').className = 'ok'; $('#audit').innerHTML = '<div class="issue low"><p>You’re using your own artwork. Open <b>Your artwork</b> for size and quality checks on each side.</p></div>'; return; }
   const issues = audit(state.brand, state.product);
   const high = issues.filter((i) => i.level === 'high').length;
   $('#audit-score').textContent = issues.length ? `${issues.length} to look at` : 'all good';
@@ -167,7 +170,7 @@ function planFromState() {
 function brandFromPlan(p, keepUploaded) {
   const b = { ...state.brand, motifs: motifSetFor(`${$('#brief')?.value || ''} ${p.name}`), fonts: { ...p.fonts }, pattern: { ...p.pattern, image: null }, border: { ...state.brand.border, type: borderType(p.border.type), image: null },
     name: p.name, tagline: p.tagline, detail: p.detail, pack: p.palette.pack, accent: p.palette.accent, ink: null, style: p.style, centre: p.centre || 'none',
-    logoSpec: state.brand.logoSpec || autoSpec(p), logoScale: p.logoScale ?? 1, logoY: 0, logoPlate: false, artwork: null, layers: state.brand.layers || [], els: {} };
+    logoSpec: state.brand.logoSpec || autoSpec(p), logoScale: p.logoScale ?? 1, logoY: 0, logoPlate: false, artwork: null, layers: state.brand.layers || [], els: {}, own: null, _prevCols: null };
   if (keepUploaded && state.brand.uploadedLogo) { b.logo = state.brand.uploadedLogo; b.logoSource = 'upload'; b.logoHasName = false; }
   else { b.logoSource = 'spec'; b.logo = specLogo(b); b.logoHasName = true; }
   return b;
@@ -397,8 +400,7 @@ function syncInputs() {
   $('#logo-plate').checked = b.logoPlate;
   $('#pattern-op').value = b.pattern.opacity; $('#po-v').textContent = `${Math.round(b.pattern.opacity * 100)}%`;
   $('#border-size').value = b.border.size; $('#bs-v').textContent = `${Math.round(b.border.size * 100)}`;
-  $('#art-state').textContent = b.artwork ? '· using your artwork' : '';
-  $('#clear-art').hidden = !b.artwork;
+  $('#art-state').textContent = b.own ? '· using your artwork' : '';
   $('#use-logo-row').hidden = !b.uploadedLogo;
   renderDims();
 }
@@ -415,7 +417,7 @@ function renderDims() {
 document.addEventListener('click', async (e) => {
   const t = e.target.closest('button'); if (!t) return;
   const d = t.dataset, b = state.brand;
-  if (d.product) { state.product = d.product; b.artwork = null; state.fold = 1; $('#fold').value = 1; syncInputs(); rebuild(true); }
+  if (d.product) { state.product = d.product; b.artwork = null; state.fold = 1; $('#fold').value = 1; syncInputs(); rebuild(true); if (document.body.classList.contains('own-open')) openOwnPanel(); }
   if (d.style) { b.style = d.style; syncInputs(); rebuild(); }
   if (d.finish) { state.finish = d.finish; syncInputs(); rebuild(); }
   if (d.light) { state.light = d.light; studio.setLight(d.light); syncInputs(); commit(); }
@@ -488,9 +490,6 @@ function lockLogo(spec) {
 $('#ai-logo').onclick = () => openLogoStudio({ name: state.brand.name, brief: $('#brief').value, colors: [state.brand.accent], spec: state.logoLocked ? { ...state.brand.logoSpec, name: state.brand.name } : null, onUse: lockLogo, ai: () => aiMode !== 'local' });
 $('#pattern-file').addEventListener('change', async (e) => { const f = e.target.files[0]; if (!f) return; state.brand.pattern = { type: 'image', opacity: 0.35, image: await fileToImage(f) }; e.target.value = ''; syncInputs(); rebuild(true); });
 $('#border-file').addEventListener('change', async (e) => { const f = e.target.files[0]; if (!f) return; state.brand.border = { ...state.brand.border, type: 'image', image: await fileToImage(f) }; e.target.value = ''; syncInputs(); rebuild(true); });
-$('#art-file').addEventListener('change', async (e) => { const f = e.target.files[0]; if (!f) return; state.brand.artwork = await fileToImage(f); e.target.value = ''; syncInputs(); rebuild(true); });
-$('#clear-art').addEventListener('click', () => { state.brand.artwork = null; syncInputs(); rebuild(true); });
-$('#template').addEventListener('click', () => templateFor(state.product, state.dims[state.product]).toBlob((b) => download(b, `wrapt-${state.product}-template.png`)));
 // ---------- export ----------
 const SIZES = { square: [1080, 1080], post: [1080, 1350], story: [1080, 1920], wide: [1920, 1080], hd: [2160, 2160] };
 function download(blob, name) {
@@ -660,6 +659,26 @@ async function loadDsert() {
 renderRefs();
 initLogoStudio();
 initEditor();
+initOwn();
+// ---------- your own artwork ----------
+const hasOwnArt = (o) => !!(o && (o.dieline || o.pattern || Object.values(o.slots || {}).some((x) => x?.img)));
+function applyOwn(own) {
+  const b = state.brand;
+  if (!hasOwnArt(own)) { removeOwn(); return; }
+  if (!b.own) b._prevCols = { pack: b.pack, accent: b.accent };
+  b.own = own; if (own.bg) b.pack = own.bg; if (own.accent) b.accent = own.accent;
+  $('#own-chip').hidden = false;
+}
+function removeOwn() { const b = state.brand; if (b._prevCols) Object.assign(b, b._prevCols); b.own = null; b._prevCols = null; $('#own-chip').hidden = true; }
+function openOwnPanel() {
+  const b = state.brand;
+  $('#own-sub').textContent = `${PRODUCT_NAMES[state.product]} · Wrapt wraps it onto the pack`;
+  openOwn({ brand: b, product: state.product, dims: state.dims[state.product], name: b.name,
+    onChange: (own) => { applyOwn(own); rebuild(false, { commitIt: false }); },
+    onDone: (own) => { applyOwn(own); rebuild(true); if (state.brand.own) toast('Your artwork is on the pack. Use Edit artwork to add text on top.'); },
+    onRemove: () => { removeOwn(); rebuild(true); toast('Back to Wrapt’s design'); } });
+}
+for (const id of ['#own-open', '#own-open2', '#own-chip']) $(id)?.addEventListener('click', openOwnPanel);
 document.fonts.ready.then(async () => {
   await loadGenFonts();
   // a neutral demo brand sits behind the start screen (made by the built-in designer)

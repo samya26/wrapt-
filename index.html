@@ -121,6 +121,7 @@
           <button type="button" id="mood-apply" class="primary wide soft" hidden>✦ Apply mood</button>
         </div>
         <button id="generate" class="primary wide">✦ Design 6 concepts</button>
+        <button type="button" id="own-open" class="ghost wide own-open">Already have a design? <b>Use my own artwork</b></button>
         <div id="concepts" class="concepts" hidden></div>
       </section>
 
@@ -217,7 +218,7 @@
             <label class="ghost small file">Own pattern<input id="pattern-file" type="file" accept="image/*" hidden /></label>
             <label class="ghost small file">Own border<input id="border-file" type="file" accept="image/*" hidden /></label>
           </div>
-          <div class="row"><button id="template" class="ghost small">Label template ↓</button><label class="ghost small file">Upload artwork<input id="art-file" type="file" accept="image/*" hidden /></label><button id="clear-art" class="link small" hidden>Reset</button></div>
+          <div class="row"><button type="button" id="own-open2" class="ghost small">Use my own artwork…</button></div>
         </details>
       </section>
     </aside>
@@ -225,6 +226,7 @@
     <section class="stage-wrap">
       <canvas id="stage"></canvas>
       <button type="button" id="edit-art" class="edit-art">✎ Edit artwork <small>add text, shapes, images</small></button>
+      <button type="button" id="own-chip" class="own-chip" hidden>Your artwork <small>change</small></button>
       <div class="ask" id="ask">
         <div class="ask-reply" id="ask-reply" hidden></div>
         <div class="ask-chips" id="ask-chips"></div>
@@ -445,6 +447,11 @@
       </section>
     </div>
   </dialog>
-  <script type="module" src="/src/main.js"></script>
+  <aside id="own" hidden aria-label="Use my own artwork">
+  <div class="own-head"><div><b>Your artwork</b><small id="own-sub">Wrapt wraps it onto the pack</small></div><button type="button" id="own-x" class="icon-x" aria-label="Close">×</button></div>
+  <div id="own-body"></div>
+  <div class="own-foot"><button type="button" id="own-remove" class="link small">Back to Wrapt's design</button><button type="button" id="own-done" class="primary">Done</button></div>
+</aside>
+<script type="module" src="/src/main.js"></script>
 </body>
 </html>
